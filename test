@@ -1,0 +1,521 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BUSAN VALORANT ARENA</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#080e19;color:white;font-family:Arial;overflow:hidden}
+button{cursor:pointer;border:0;padding:12px;color:white;background:#ff4655;font-weight:bold;border-radius:5px}
+#menu{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#091321,#253c54);overflow:auto;padding:15px}
+.panel{width:min(900px,96vw);padding:25px;background:#101c2bed;border:1px solid #52657c;border-radius:12px}
+h1{font-size:clamp(35px,7vw,65px);color:#ff4655;margin:0}
+h2{color:#ff5968}
+#agents{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:15px 0}
+.agent{background:#293b50;border:2px solid #506078;min-height:65px}
+.agent.selected{border-color:#ff4655;background:#59333d}
+small{color:#c3d1df}
+.skin{background:#354a62;margin:3px}
+.skin.selected{border:2px solid #ffcf68}
+#game{position:fixed;inset:0}
+#hud{display:none;position:fixed;inset:0;pointer-events:none}
+#top{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#101c2ddd;padding:12px;text-align:center;white-space:nowrap}
+#stats{position:absolute;bottom:20px;left:15px;background:#101c2ddd;padding:14px;line-height:1.8}
+#skills{position:absolute;bottom:20px;right:15px;background:#101c2ddd;padding:14px;line-height:1.8}
+#crosshair{position:absolute;top:50%;left:50%;width:16px;height:16px;transform:translate(-50%,-50%)}
+#crosshair:before,#crosshair:after{content:"";position:absolute;background:white}
+#crosshair:before{height:16px;width:2px;left:7px}
+#crosshair:after{width:16px;height:2px;top:7px}
+#notice{position:absolute;top:35%;width:100%;text-align:center;font-size:30px;font-weight:bold}
+#pause{display:none;position:fixed;inset:0;z-index:8;background:#000c;align-items:center;justify-content:center;text-align:center}
+@media(max-width:600px){#agents{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div id="menu">
+<div class="panel">
+<h1>BUSAN VALORANT</h1>
+<p>BUSAN ESPORTS ARENA · 5 VS 5 FPS</p>
+<h2>SELECT YOUR AGENT</h2>
+<div id="agents"></div>
+<p id="description">요원을 선택하세요.</p>
+<h2>WEAPON SKIN</h2>
+<button class="skin selected" data-skin="PRIME">PRIME STYLE</button>
+<button class="skin" data-skin="RED">RED NEON</button>
+<button class="skin" data-skin="BLUE">BLUE PHANTOM</button>
+<br><br>
+<button id="start" disabled>START MATCH</button>
+<p><small>WASD 이동 · SHIFT 달리기 · SPACE 점프 · 마우스 사격 · R 재장전 · Q/E/C/X 스킬</small></p>
+</div>
+</div>
+<div id="game"></div>
+<div id="hud">
+<div id="top">
+<div id="round">ROUND 01</div>
+<div id="score">RED 0 : 0 BLUE</div>
+<div id="side">RED ATTACK</div>
+</div>
+<div id="crosshair"></div>
+<div id="stats">
+<div id="agentName">AGENT</div>
+HP <span id="hp">100</span><br>
+ARMOR <span id="armor">50</span><br>
+AMMO <span id="ammo">25</span> / <span id="reserve">75</span><br>
+KILLS <span id="kills">0</span>
+</div>
+<div id="skills">
+Q : <span id="qskill">SKILL</span><br>
+E : <span id="eskill">SKILL</span><br>
+C : <span id="cskill">SKILL</span><br>
+X : ULTIMATE
+</div>
+<div id="notice"></div>
+</div>
+<div id="pause">
+<div class="panel">
+<h1>PAUSED</h1>
+<button id="resume">RESUME</button>
+<button id="home">MAIN MENU</button>
+</div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+
+
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id);
+
+const agents=[
+{id:'Reyna',name:'레이나',team:'RED',role:'Duelist',desc:'흡수와 전투에 특화된 요원',skills:['눈총','흡수','무시','여제']},
+{id:'Neon',name:'네온',team:'RED',role:'Duelist',desc:'빠른 속도로 적을 압박하는 요원',skills:['릴레이 볼트','고속 기어','패스트 레인','오버드라이브']},
+{id:'Tejo',name:'테호',team:'RED',role:'Initiator',desc:'전술 공격 요원',skills:['특수 배달','유도 사격','드론','아마겟돈']},
+{id:'Omen',name:'오멘',team:'RED',role:'Controller',desc:'연막과 기습 이동 요원',skills:['피해망상','연막','그림자 이동','그림자 습격']},
+{id:'Chamber',name:'체임버',team:'RED',role:'Sentinel',desc:'정밀 사격 요원',skills:['헤드헌터','랑데부','트레이드마크','역작']},
+{id:'Hush',name:'허쉬',team:'BLUE',role:'Custom',desc:'오리지널 은신형 요원',skills:['은신','기습','교란','그림자']},
+{id:'Phoenix',name:'피닉스',team:'BLUE',role:'Duelist',desc:'화염 능력 요원',skills:['커브볼','핫 핸즈','블레이즈','런 잇 백']},
+{id:'Fade',name:'페이드',team:'BLUE',role:'Initiator',desc:'적의 흔적을 추적하는 요원',skills:['포박','귀체','기습','황혼']},
+{id:'Miks',name:'믹스',team:'BLUE',role:'Custom',desc:'오리지널 전술 지원 요원',skills:['음파','지원','파동','하모니']},
+{id:'Cypher',name:'사이퍼',team:'BLUE',role:'Sentinel',desc:'감시 장비 요원',skills:['사이버 감옥','스파이캠','함정','신경 절도']}
+];
+
+let selected=null;
+let skin=localStorage.getItem('busanSkin')||'PRIME';
+
+agents.forEach(a=>{
+ const b=document.createElement('button');
+ b.className='agent';
+ b.innerHTML=a.name+'<br><small>'+a.team+'</small>';
+ b.onclick=()=>{
+ selected=a;
+ document.querySelectorAll('.agent').forEach(x=>x.classList.remove('selected'));
+ b.classList.add('selected');
+ $('description').textContent=a.desc;
+ $('start').disabled=false;
+ };
+ $('agents').appendChild(b);
+});
+
+document.querySelectorAll('.skin').forEach(b=>{
+ if(b.dataset.skin===skin)b.classList.add('selected');
+ b.onclick=()=>{
+ skin=b.dataset.skin;
+ localStorage.setItem('busanSkin',skin);
+ document.querySelectorAll('.skin').forEach(x=>x.classList.remove('selected'));
+ b.classList.add('selected');
+ };
+});
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x071525);
+scene.fog=new THREE.Fog(0x071525,35,110);
+const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.1,200);
+camera.position.set(0,1.7,10);
+scene.add(camera);
+
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+$('game').appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0x9ccfff,0x25202c,2));
+const light=new THREE.DirectionalLight(0xffffff,2);
+light.position.set(-10,25,10);
+scene.add(light);
+
+const material=color=>new THREE.MeshStandardMaterial({color});
+const groundMat=material(0x263545);
+const buildingMat=material(0x1c344a);
+const glassMat=material(0x2383a7);
+const obstacles=[];
+const bots=[];
+
+function box(x,y,z,w,h,d,mat,solid=true){
+ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+ m.position.set(x,y,z);
+ scene.add(m);
+ if(solid)obstacles.push({x,z,w,d});
+ return m;
+}
+
+function buildMap(){
+ box(0,-.3,-15,100,.5,110,groundMat,false);
+ box(0,-.02,-15,16,.1,100,material(0x111c2b),false);
+
+ // 광안대교
+ box(0,8,-48,90,.8,3,material(0x424c5b),false);
+ for(let x=-40;x<=40;x+=8){
+  box(x,4,-48,.5,8,.5,material(0xc2d2e2),false);
+ }
+ box(0,14,-48,1,12,1,material(0xff4655),false);
+ box(0,20,-48,55,.3,.3,material(0xffffff),false);
+
+ // 해운대 스카이라인
+ for(let i=0;i<18;i++){
+  const x=-42+i*5;
+  const h=12+Math.random()*22;
+  box(x,h/2,-60,3.5,h,5,buildingMat,false);
+  box(x,h/2,-57.4,2.7,h-.8,.08,glassMat,false);
+ }
+
+ // e스포츠 경기장
+ box(-19,5,-15,8,10,18,buildingMat,false);
+ box(19,5,-15,8,10,18,buildingMat,false);
+ box(0,10,-25,34,2,3,buildingMat,false);
+ box(0,10.3,-23.3,24,.3,.1,material(0xff4655),false);
+
+ // A/B 사이트
+ box(-10,.15,-20,7,.3,7,material(0xff4655),false);
+ box(10,.15,-38,7,.3,7,material(0x328cff),false);
+
+ // 엄폐물
+ [[-8,-5],[8,-8],[-15,-28],[15,-28],[-5,-40],[5,-48],[-20,-10],[20,-10],[-12,4],[12,4]].forEach(p=>{
+  box(p[0],1,p[1],3,2,3,buildingMat,true);
+ });
+ for(let x=-28;x<=28;x+=14){
+  box(x,4,8,.2,8,.2,material(0xdceaff),false);
+  const lamp=new THREE.PointLight(0x65aaff,8,20);
+  lamp.position.set(x,7,8);
+  scene.add(lamp);
+ }
+}
+buildMap();
+
+const gun=new THREE.Group();
+camera.add(gun);
+gun.position.set(.35,-.35,-.7);
+const gunMaterial=()=>material(skin==='PRIME'?0xffc75e:skin==='RED'?0xff304f:0x398bff);
+gun.add(new THREE.Mesh(new THREE.BoxGeometry(.2,.18,.65),gunMaterial()));
+const barrel=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,.5,12),material(0x333b49));
+barrel.rotation.x=Math.PI/2;
+barrel.position.z=-.4;
+gun.add(barrel);
+
+let playing=false,roundEnding=false;
+let playerTeam='RED',round=1;
+let score={RED:0,BLUE:0};
+let hp=100,armor=50,ammo=25,reserve=75,kills=0;
+let yaw=0,pitch=0,velocityY=0,onGround=true;
+let shootTimer=0,skillTimer=0,timeLeft=100;
+const keys={};
+let attackTeam='RED';
+
+function blocked(x,z){
+ return obstacles.some(o=>Math.abs(x-o.x)<o.w/2+.4&&Math.abs(z-o.z)<o.d/2+.4);
+}
+
+function createBot(agent,team,x,z){
+ const g=new THREE.Group();
+ const body=new THREE.Mesh(new THREE.CapsuleGeometry(.38,.65,4,8),material(team==='RED'?0xff4655:0x388cff));
+ body.position.y=.9;g.add(body);
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.25,12,12),material(0xd8ae91));
+ head.position.y=1.65;g.add(head);
+ const visor=new THREE.Mesh(new THREE.BoxGeometry(.4,.1,.08),material(0x111827));
+ visor.position.set(0,1.65,-.2);g.add(visor);
+ g.position.set(x,0,z);
+ scene.add(g);
+ bots.push({group:g,agent,team,hp:100,alive:true,cooldown:Math.random()*2,speed:2});
+}
+
+function spawnBots(){
+ bots.forEach(b=>scene.remove(b.group));
+ bots.length=0;
+ const enemy=playerTeam==='RED'?'BLUE':'RED';
+ agents.filter(a=>a.team===playerTeam&&a.id!==selected.id).forEach((a,i)=>{
+  createBot(a,playerTeam,(i%2?1:-1)*(4+Math.floor(i/2)*3),playerTeam==='RED'?6:-48);
+ });
+ agents.filter(a=>a.team===enemy).forEach((a,i)=>{
+  createBot(a,enemy,(i-2)*5,playerTeam==='RED'?-35:0);
+ });
+}
+
+
+function updateHUD(){
+ $('hp').textContent=Math.ceil(hp);
+ $('armor').textContent=Math.ceil(armor);
+ $('ammo').textContent=ammo;
+ $('reserve').textContent=reserve;
+ $('kills').textContent=kills;
+ $('score').textContent='RED '+score.RED+' : '+score.BLUE+' BLUE';
+}
+
+function notice(t){
+ $('notice').textContent=t;
+ setTimeout(()=>{if($('notice').textContent===t)$('notice').textContent=''},1300);
+}
+
+function finishRound(winner){
+ if(roundEnding||!playing)return;
+ roundEnding=true;
+ playing=false;
+ score[winner]++;
+ updateHUD();
+ notice(winner+' TEAM WINS');
+ setTimeout(()=>{
+  if(round>=10){endMatch();return;}
+  round++;
+  attackTeam=round<=5?'RED':'BLUE';
+  startRound();
+ },1800);
+}
+
+function checkElimination(){
+ if(!playing||roundEnding)return;
+ if(!bots.some(b=>b.team!==playerTeam&&b.alive))finishRound(playerTeam);
+}
+
+function damagePlayer(d){
+ const absorbed=Math.min(armor,d*.5);
+ armor-=absorbed;
+ hp=Math.max(0,hp-d+absorbed);
+ updateHUD();
+ if(hp<=0)finishRound(playerTeam==='RED'?'BLUE':'RED');
+}
+
+function updateBots(dt){
+ bots.forEach(b=>{
+  if(!b.alive)return;
+  const enemy=b.team!==playerTeam;
+  let tx,tz;
+  if(enemy){tx=camera.position.x;tz=camera.position.z;}
+  else{
+   const targets=bots.filter(x=>x.alive&&x.team!==b.team);
+   if(!targets.length)return;
+   targets.sort((a,c)=>a.group.position.distanceTo(b.group.position)-c.group.position.distanceTo(b.group.position));
+   tx=targets[0].group.position.x;
+   tz=targets[0].group.position.z;
+  }
+  const dx=tx-b.group.position.x,dz=tz-b.group.position.z;
+  const dist=Math.hypot(dx,dz);
+  b.group.rotation.y=Math.atan2(dx,dz);
+  if(dist>6){
+   const nx=b.group.position.x+dx/dist*b.speed*dt;
+   const nz=b.group.position.z+dz/dist*b.speed*dt;
+   if(!blocked(nx,b.group.position.z))b.group.position.x=nx;
+   if(!blocked(b.group.position.x,nz))b.group.position.z=nz;
+  }
+  b.cooldown-=dt;
+  if(dist<19&&b.cooldown<=0){
+   b.cooldown=1.8;
+   if(enemy)damagePlayer(9);
+   else{
+    const target=bots.filter(x=>x.alive&&x.team!==b.team).sort((a,c)=>a.group.position.distanceTo(b.group.position)-c.group.position.distanceTo(b.group.position))[0];
+    if(target){
+     target.hp-=15;
+     if(target.hp<=0){
+      target.alive=false;
+      target.group.visible=false;
+      checkElimination();
+     }
+    }
+   }
+  }
+ });
+}
+
+function movePlayer(dt){
+ const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));
+ const right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+ const dir=new THREE.Vector3();
+ if(keys.KeyW)dir.add(forward);
+ if(keys.KeyS)dir.sub(forward);
+ if(keys.KeyA)dir.sub(right);
+ if(keys.KeyD)dir.add(right);
+ if(dir.lengthSq()){
+  dir.normalize();
+  const speed=keys.ShiftLeft?9:5;
+  const nx=camera.position.x+dir.x*speed*dt;
+  const nz=camera.position.z+dir.z*speed*dt;
+  if(!blocked(nx,camera.position.z))camera.position.x=nx;
+  if(!blocked(camera.position.x,nz))camera.position.z=nz;
+ }
+ if(keys.Space&&onGround){velocityY=6;onGround=false;}
+ velocityY-=16*dt;
+ camera.position.y+=velocityY*dt;
+ if(camera.position.y<1.7){
+  camera.position.y=1.7;velocityY=0;onGround=true;
+ }
+ camera.position.x=THREE.MathUtils.clamp(camera.position.x,-44,44);
+ camera.position.z=THREE.MathUtils.clamp(camera.position.z,-60,30);
+ camera.rotation.set(pitch,yaw,0,'YXZ');
+}
+
+const raycaster=new THREE.Raycaster();
+function shoot(){
+ if(!playing||ammo<=0||shootTimer>0)return;
+ ammo--;shootTimer=.2;updateHUD();
+ raycaster.setFromCamera(new THREE.Vector2(0,0),camera);
+ const targets=[];
+ bots.filter(b=>b.alive&&b.team!==playerTeam).forEach(b=>targets.push(...b.group.children));
+ const hits=raycaster.intersectObjects(targets);
+ if(hits.length){
+  const target=bots.find(b=>b.alive&&b.team!==playerTeam&&b.group.children.includes(hits[0].object));
+  if(target){
+   target.hp-=50;
+   if(target.hp<=0){
+    target.alive=false;target.group.visible=false;
+    kills++;updateHUD();checkElimination();
+   }
+  }
+ }
+}
+
+function reloadGun(){
+ if(ammo===25||reserve<=0)return;
+ notice('RELOADING');
+ setTimeout(()=>{
+  const n=Math.min(25-ammo,reserve);
+  ammo+=n;reserve-=n;updateHUD();
+ },1000);
+}
+
+function useSkill(key){
+ if(!playing||skillTimer>0)return;
+ skillTimer=5;
+ const index={KeyQ:0,KeyE:1,KeyC:2,KeyX:3}[key];
+ notice(selected.skills[index]+' ACTIVATED');
+ if(key==='KeyQ'){
+  bots.filter(b=>b.alive&&b.team!==playerTeam&&b.group.position.distanceTo(camera.position)<12).forEach(b=>{
+   b.hp-=25;
+   if(b.hp<=0){b.alive=false;b.group.visible=false;}
+  });
+  checkElimination();
+ }
+ if(key==='KeyE'){
+  camera.position.x-=Math.sin(yaw)*5;
+  camera.position.z-=Math.cos(yaw)*5;
+ }
+ if(key==='KeyC'){hp=Math.min(100,hp+20);updateHUD();}
+ if(key==='KeyX'){hp=100;armor=50;updateHUD();}
+}
+
+function startRound(){
+ roundEnding=false;playing=true;
+ hp=100;armor=50;ammo=25;reserve=75;timeLeft=100;
+ camera.position.set(0,1.7,playerTeam===attackTeam?8:-48);
+ yaw=playerTeam===attackTeam?0:Math.PI;
+ pitch=0;
+ camera.rotation.set(0,yaw,0,'YXZ');
+ spawnBots();
+ $('menu').style.display='none';
+ $('hud').style.display='block';
+ $('round').textContent='ROUND '+String(round).padStart(2,'0');
+ $('side').textContent=attackTeam+' ATTACK';
+ $('agentName').textContent=selected.name;
+ $('qskill').textContent=selected.skills[0];
+ $('eskill').textContent=selected.skills[1];
+ $('cskill').textContent=selected.skills[2];
+ updateHUD();
+}
+
+function endMatch(){
+ playing=false;
+ document.exitPointerLock();
+ $('hud').style.display='none';
+ $('menu').style.display='flex';
+ $('description').textContent='경기 종료! RED '+score.RED+' : '+score.BLUE+' BLUE';
+ $('start').textContent='PLAY AGAIN';
+}
+
+$('start').onclick=()=>{
+ if(!selected)return;
+ playerTeam=selected.team;
+ round=1;score={RED:0,BLUE:0};kills=0;
+ attackTeam='RED';
+ startRound();
+ renderer.domElement.requestPointerLock();
+};
+
+document.addEventListener('keydown',e=>{
+ keys[e.code]=true;
+ if(e.code==='KeyR')reloadGun();
+ if(['KeyQ','KeyE','KeyC','KeyX'].includes(e.code))useSkill(e.code);
+ if(e.code==='Escape'&&playing){
+  playing=false;
+  $('pause').style.display='flex';
+ }
+});
+document.addEventListener('keyup',e=>keys[e.code]=false);
+
+document.addEventListener('mousemove',e=>{
+ if(document.pointerLockElement!==renderer.domElement||!playing)return;
+ yaw-=e.movementX*.002;
+ pitch=THREE.MathUtils.clamp(pitch-e.movementY*.002,-1.4,1.4);
+});
+
+document.addEventListener('mousedown',e=>{
+ if(e.button===0&&playing){
+  if(document.pointerLockElement!==renderer.domElement)renderer.domElement.requestPointerLock();
+  else shoot();
+ }
+});
+
+document.addEventListener('pointerlockchange',()=>{
+ if(!document.pointerLockElement&&playing){
+  playing=false;
+  $('pause').style.display='flex';
+ }
+});
+
+$('resume').onclick=()=>{
+ $('pause').style.display='none';
+ playing=true;
+ renderer.domElement.requestPointerLock();
+};
+
+$('home').onclick=()=>{
+ playing=false;
+ $('pause').style.display='none';
+ $('hud').style.display='none';
+ $('menu').style.display='flex';
+ document.exitPointerLock();
+};
+
+const clock=new THREE.Clock();
+function animate(){
+ requestAnimationFrame(animate);
+ const dt=Math.min(clock.getDelta(),.05);
+ if(playing){
+  movePlayer(dt);
+  updateBots(dt);
+  shootTimer=Math.max(0,shootTimer-dt);
+  skillTimer=Math.max(0,skillTimer-dt);
+  timeLeft-=dt;
+  if(timeLeft<=0)finishRound(attackTeam==='RED'?'BLUE':'RED');
+  $('round').textContent='ROUND '+String(round).padStart(2,'0')+' · '+Math.ceil(timeLeft)+'s';
+ }
+ renderer.render(scene,camera);
+}
+animate();
+
+addEventListener('resize',()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+})();
+</script>
+</body>
+
